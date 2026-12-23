@@ -1,0 +1,1428 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0f1c" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Glyph Aperture</title>
+    <style>
+        :root {
+            --bg-deep: #070b14;
+            --bg-panel: rgba(14, 21, 38, 0.92);
+            --gold: #f5c451;
+            --cyan: #4ef2e5;
+            --text: #eef3ff;
+            --muted: #9fb0cf;
+            --danger: #e2586c;
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+        }
+
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html,
+        body,
+        #app {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: var(--bg-deep);
+            color: var(--text);
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #gameCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .screen {
+            position: fixed;
+            inset: 0;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: calc(16px + var(--safe-top)) 16px calc(16px + var(--safe-bottom));
+            z-index: 20;
+            opacity: 0;
+            transition: opacity 0.25s ease;
+        }
+
+        .screen.active {
+            display: flex;
+            opacity: 1;
+        }
+
+        .screen.overlay {
+            background: rgba(5, 8, 16, 0.72);
+            backdrop-filter: blur(8px);
+            z-index: 40;
+        }
+
+        .menu-card,
+        .panel {
+            width: min(92vw, 440px);
+            max-height: 88dvh;
+            overflow-y: auto;
+            background: var(--bg-panel);
+            border: 1px solid rgba(245, 196, 81, 0.35);
+            border-radius: 20px;
+            padding: 24px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65), inset 0 0 30px rgba(78, 242, 229, 0.06);
+        }
+
+        .panel.compact {
+            text-align: center;
+        }
+
+        .sigil-crest,
+        .victory-crest {
+            font-size: 2.2rem;
+            color: var(--gold);
+            text-align: center;
+            text-shadow: 0 0 20px var(--gold);
+            animation: pulseGlow 2.8s ease-in-out infinite;
+        }
+
+        .game-title {
+            margin: 6px 0 4px;
+            text-align: center;
+            font-size: clamp(1.75rem, 6vw, 2.5rem);
+            letter-spacing: 0.14em;
+            color: var(--gold);
+            text-shadow: 0 0 24px rgba(245, 196, 81, 0.45);
+        }
+
+        .subtitle {
+            margin: 0 0 22px;
+            text-align: center;
+            color: var(--muted);
+            font-size: 0.95rem;
+        }
+
+        .menu-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+
+        .panel-header h2,
+        .panel h2 {
+            margin: 0;
+            font-size: 1.25rem;
+            letter-spacing: 0.06em;
+            color: var(--gold);
+        }
+
+        .btn {
+            min-height: 48px;
+            padding: 10px 18px;
+            border-radius: 14px;
+            border: 1px solid rgba(245, 196, 81, 0.35);
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text);
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.12s ease, background 0.2s ease, border-color 0.2s ease;
+        }
+
+        .btn:active {
+            transform: scale(0.96);
+        }
+
+        .btn.primary {
+            background: linear-gradient(135deg, rgba(245, 196, 81, 0.28), rgba(78, 242, 229, 0.22));
+            border-color: var(--gold);
+            color: #fff6dc;
+        }
+
+        .btn.danger {
+            border-color: rgba(226, 88, 108, 0.65);
+            color: #ff9aa8;
+        }
+
+        .btn.small {
+            min-height: 44px;
+            padding: 6px 12px;
+            font-size: 0.85rem;
+        }
+
+        .btn.full {
+            width: 100%;
+            margin-top: 12px;
+        }
+
+        .icon-btn,
+        .hud-btn {
+            min-width: 46px;
+            min-height: 46px;
+            padding: 0 12px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .level-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .level-card {
+            min-height: 92px;
+            padding: 12px;
+            border-radius: 14px;
+            border: 1px solid rgba(78, 242, 229, 0.28);
+            background: rgba(255, 255, 255, 0.04);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            text-align: left;
+            color: var(--text);
+            cursor: pointer;
+        }
+
+        .level-card.locked {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .level-card .lvl-num {
+            font-size: 0.78rem;
+            color: var(--cyan);
+            letter-spacing: 0.08em;
+        }
+
+        .level-card .lvl-name {
+            font-size: 0.95rem;
+            font-weight: 700;
+        }
+
+        .level-card .lvl-stars {
+            color: var(--gold);
+            font-size: 0.9rem;
+        }
+
+        .guide-list {
+            margin: 0 0 12px;
+            padding-left: 20px;
+            line-height: 1.6;
+            color: var(--muted);
+        }
+
+        .guide-list strong {
+            color: var(--text);
+        }
+
+        .setting-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            min-height: 52px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            gap: 12px;
+        }
+
+        .hud {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: calc(10px + var(--safe-top)) 12px 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            z-index: 15;
+            pointer-events: none;
+            background: linear-gradient(to bottom, rgba(7, 11, 20, 0.88), rgba(7, 11, 20, 0));
+        }
+
+        .hud-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            pointer-events: auto;
+        }
+
+        .level-meta {
+            display: flex;
+            flex-direction: column;
+            max-width: min(46vw, 320px);
+        }
+
+        .hud-title {
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: var(--gold);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .hud-objective {
+            font-size: 0.75rem;
+            color: var(--muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .hud-pill {
+            min-height: 44px;
+            padding: 0 12px;
+            border-radius: 12px;
+            display: inline-flex;
+            align-items: center;
+            background: rgba(14, 21, 38, 0.88);
+            border: 1px solid rgba(78, 242, 229, 0.35);
+            color: var(--cyan);
+            font-weight: 700;
+            font-size: 0.85rem;
+        }
+
+        .hud-bottom {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            padding: 10px 12px calc(12px + var(--safe-bottom));
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            z-index: 15;
+            background: linear-gradient(to top, rgba(7, 11, 20, 0.92), rgba(7, 11, 20, 0));
+        }
+
+        .dock-btn {
+            flex: 0 0 auto;
+            min-width: 92px;
+        }
+
+        .dock-status {
+            flex: 1;
+            text-align: center;
+            font-size: 0.85rem;
+            color: var(--muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .tutorial-banner {
+            position: fixed;
+            left: 12px;
+            right: 12px;
+            bottom: calc(76px + var(--safe-bottom));
+            z-index: 18;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 14px;
+            border-radius: 14px;
+            background: rgba(16, 28, 52, 0.95);
+            border: 1px solid var(--cyan);
+            box-shadow: 0 8px 28px rgba(78, 242, 229, 0.22);
+        }
+
+        .tutorial-text {
+            font-size: 0.9rem;
+            color: var(--text);
+        }
+
+        .stars {
+            font-size: 2rem;
+            color: var(--gold);
+            letter-spacing: 0.2em;
+            margin: 12px 0 6px;
+            text-shadow: 0 0 18px rgba(245, 196, 81, 0.6);
+        }
+
+        .stats {
+            color: var(--muted);
+            margin: 0 0 18px;
+        }
+
+        .toast {
+            position: fixed;
+            top: calc(76px + var(--safe-top));
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 50;
+            padding: 10px 16px;
+            border-radius: 999px;
+            background: rgba(14, 21, 38, 0.96);
+            border: 1px solid var(--gold);
+            color: var(--text);
+            font-size: 0.88rem;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        @keyframes pulseGlow {
+
+            0%,
+            100% {
+                transform: scale(1);
+                opacity: 0.85;
+            }
+
+            50% {
+                transform: scale(1.12);
+                opacity: 1;
+            }
+        }
+
+        @media (orientation: landscape) and (max-height: 520px) {
+            .hud-bottom {
+                left: auto;
+                right: 12px;
+                bottom: calc(12px + var(--safe-bottom));
+                flex-direction: column;
+                background: none;
+                padding: 0;
+            }
+
+            .dock-status {
+                display: none;
+            }
+
+            .tutorial-banner {
+                left: 16px;
+                right: 130px;
+                bottom: calc(14px + var(--safe-bottom));
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div id="app">
+        <canvas id="gameCanvas" aria-label="Glyph Aperture Puzzle Canvas"></canvas>
+
+        <section id="mainMenu" class="screen active" aria-label="Main Menu">
+            <div class="menu-card">
+                <div class="sigil-crest" aria-hidden="true">◇</div>
+                <h1 class="game-title">GLYPH APERTURE</h1>
+                <p class="subtitle">Align the runes. Awaken the portal.</p>
+                <div class="menu-actions">
+                    <button id="btnPlay" class="btn primary" type="button">Play</button>
+                    <button id="btnLevels" class="btn" type="button">Level Selection</button>
+                    <button id="btnHowToPlay" class="btn" type="button">How to Play</button>
+                    <button id="btnSettings" class="btn" type="button">Settings</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="levelSelect" class="screen" aria-label="Level Selection">
+            <div class="panel">
+                <div class="panel-header">
+                    <h2>Select Sanctuary</h2>
+                    <button id="btnBackFromLevels" class="btn icon-btn" type="button"
+                        aria-label="Back to Main Menu">✕</button>
+                </div>
+                <div id="levelGrid" class="level-grid"></div>
+            </div>
+        </section>
+
+        <section id="howToPlayModal" class="screen overlay" aria-label="How to Play">
+            <div class="panel">
+                <div class="panel-header">
+                    <h2>How to Play</h2>
+                    <button id="btnCloseHowToPlay" class="btn icon-btn" type="button" aria-label="Close">✕</button>
+                </div>
+                <ul class="guide-list">
+                    <li><strong>Tap</strong> any glyph or mirror to rotate it 45°.</li>
+                    <li><strong>Drag</strong> movable mirrors to reposition them.</li>
+                    <li><strong>Guide</strong> the golden &amp; cyan beam through apertures and gates.</li>
+                    <li><strong>Attune</strong> hidden runes so they glow before opening the portal.</li>
+                    <li><strong>Use Hint</strong> if you need the next optimal angle or glyph.</li>
+                </ul>
+                <button id="btnStartTutorial" class="btn primary full" type="button">Launch Interactive
+                    Tutorial</button>
+            </div>
+        </section>
+
+        <section id="settingsModal" class="screen overlay" aria-label="Settings">
+            <div class="panel">
+                <div class="panel-header">
+                    <h2>Settings</h2>
+                    <button id="btnCloseSettings" class="btn icon-btn" type="button"
+                        aria-label="Close Settings">✕</button>
+                </div>
+                <div class="setting-row">
+                    <label for="toggleMute">Mute All Audio</label>
+                    <input id="toggleMute" type="checkbox" />
+                </div>
+                <div class="setting-row">
+                    <label for="volumeSlider">Master Volume</label>
+                    <input id="volumeSlider" type="range" min="0" max="100" value="70" />
+                </div>
+                <div class="setting-row">
+                    <label for="toggleAmbient">Ambient Sanctuary Drone</label>
+                    <input id="toggleAmbient" type="checkbox" checked />
+                </div>
+                <button id="btnResetProgress" class="btn danger full" type="button">Reset Saved Progress</button>
+            </div>
+        </section>
+
+        <header id="hudTop" class="hud hidden">
+            <div class="hud-group">
+                <button id="btnPause" class="btn hud-btn" type="button" aria-label="Pause">❚❚</button>
+                <div class="level-meta">
+                    <span id="hudLevelTitle" class="hud-title">Level 1</span>
+                    <span id="hudObjective" class="hud-objective">Rotate the glyph to light the aperture.</span>
+                </div>
+            </div>
+            <div class="hud-group">
+                <div id="hudProgress" class="hud-pill" aria-live="polite">0 / 1</div>
+                <button id="btnHint" class="btn hud-btn" type="button" aria-label="Hint">✦</button>
+                <button id="btnReset" class="btn hud-btn" type="button" aria-label="Reset">↺</button>
+            </div>
+        </header>
+
+        <footer id="hudBottom" class="hud-bottom hidden">
+            <button id="btnRotateCCW" class="btn dock-btn" type="button">↶ -45°</button>
+            <div id="selectedGlyphLabel" class="dock-status">Tap a glyph</div>
+            <button id="btnRotateCW" class="btn dock-btn primary" type="button">↷ +45°</button>
+        </footer>
+
+        <aside id="tutorialBanner" class="tutorial-banner hidden" aria-live="polite">
+            <div id="tutorialText" class="tutorial-text">Tap the glowing glyph to rotate it.</div>
+            <button id="btnSkipTutorial" class="btn small" type="button">Skip</button>
+        </aside>
+
+        <section id="pauseModal" class="screen overlay" aria-label="Paused">
+            <div class="panel compact">
+                <h2>Sanctuary Paused</h2>
+                <div class="menu-actions">
+                    <button id="btnResume" class="btn primary" type="button">Resume</button>
+                    <button id="btnPauseRestart" class="btn" type="button">Restart Level</button>
+                    <button id="btnPauseMenu" class="btn" type="button">Main Menu</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="completeModal" class="screen overlay" aria-label="Level Complete">
+            <div class="panel compact victory">
+                <div class="victory-crest">✦</div>
+                <h2>Aperture Awakened</h2>
+                <div id="starRating" class="stars" aria-label="Star Rating">★★★</div>
+                <p id="completeStats" class="stats">Moves: 0 • Time: 0s</p>
+                <div class="menu-actions">
+                    <button id="btnNextLevel" class="btn primary" type="button">Next Level</button>
+                    <button id="btnReplayLevel" class="btn" type="button">Replay</button>
+                    <button id="btnCompleteMenu" class="btn" type="button">Main Menu</button>
+                </div>
+            </div>
+        </section>
+
+        <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = "glyph_aperture_save_v1";
+
+        const DIR_VECTORS = [
+            { x: 1, y: 0 },
+            { x: Math.SQRT1_2, y: Math.SQRT1_2 },
+            { x: 0, y: 1 },
+            { x: -Math.SQRT1_2, y: Math.SQRT1_2 },
+            { x: -1, y: 0 },
+            { x: -Math.SQRT1_2, y: -Math.SQRT1_2 },
+            { x: 0, y: -1 },
+            { x: Math.SQRT1_2, y: -Math.SQRT1_2 }
+        ];
+
+        function normalizeAngleIndex(idx) {
+            return ((idx % 8) + 8) % 8;
+        }
+
+        function reflectVector(dx, dy, normalX, normalY) {
+            const dot = dx * normalX + dy * normalY;
+            return { x: dx - 2 * dot * normalX, y: dy - 2 * dot * normalY };
+        }
+
+        function drawGlyphNode(ctx, node, bounds, isSelected, isHinted, time) {
+            const cx = bounds.offsetX + node.x * bounds.scale;
+            const cy = bounds.offsetY + node.y * bounds.scale;
+            const radius = Math.max(24, node.radius * bounds.scale);
+            const angleRad = (node.angleIndex * Math.PI) / 4;
+
+            ctx.save();
+            ctx.translate(cx, cy);
+
+            if (isHinted) {
+                const pulse = 0.65 + 0.35 * Math.sin(time * 0.008);
+                ctx.strokeStyle = `rgba(78, 242, 229, ${pulse})`;
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                ctx.arc(0, 0, radius + 12, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            if (isSelected) {
+                ctx.strokeStyle = "#f5c451";
+                ctx.lineWidth = 2.5;
+                ctx.setLineDash([6, 5]);
+                ctx.beginPath();
+                ctx.arc(0, 0, radius + 7, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            const activeColor = node.lit || node.activated ? "#4ef2e5" : "#f5c451";
+            const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, radius);
+            grad.addColorStop(0, node.lit || node.activated ? "rgba(78, 242, 229, 0.32)" : "rgba(245, 196, 81, 0.16)");
+            grad.addColorStop(1, "rgba(13, 21, 38, 0.95)");
+
+            ctx.fillStyle = grad;
+            ctx.strokeStyle = activeColor;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(0, 0, radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.rotate(angleRad);
+
+            if (node.type === "emitter") {
+                ctx.fillStyle = "#f5c451";
+                ctx.beginPath();
+                ctx.moveTo(radius * 0.72, 0);
+                ctx.lineTo(-radius * 0.35, -radius * 0.42);
+                ctx.lineTo(-radius * 0.35, radius * 0.42);
+                ctx.closePath();
+                ctx.fill();
+            } else if (node.type === "mirror") {
+                ctx.strokeStyle = node.lit ? "#4ef2e5" : "#dbeafe";
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(-radius * 0.75, 0);
+                ctx.lineTo(radius * 0.75, 0);
+                ctx.stroke();
+            } else if (node.type === "relay") {
+                ctx.strokeStyle = activeColor;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(-radius * 0.55, 0);
+                ctx.lineTo(radius * 0.55, 0);
+                ctx.moveTo(0, -radius * 0.55);
+                ctx.lineTo(0, radius * 0.55);
+                ctx.stroke();
+            } else if (node.type === "rune") {
+                ctx.strokeStyle = node.activated ? "#4ef2e5" : "#f5c451";
+                ctx.lineWidth = 2.5;
+                ctx.strokeRect(-radius * 0.42, -radius * 0.42, radius * 0.84, radius * 0.84);
+                ctx.beginPath();
+                ctx.arc(0, 0, radius * 0.2, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        class AudioEngine {
+            constructor() {
+                this.ctx = null;
+                this.masterGain = null;
+                this.ambientGain = null;
+                this.ambientOscA = null;
+                this.ambientOscB = null;
+                this.muted = false;
+                this.volume = 0.7;
+                this.ambientEnabled = true;
+            }
+
+            unlock() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    this.ctx = new AudioCtx();
+                    this.masterGain = this.ctx.createGain();
+                    this.masterGain.gain.value = this.muted ? 0 : this.volume;
+                    this.masterGain.connect(this.ctx.destination);
+                    this.startAmbient();
+                }
+                if (this.ctx.state === "suspended") this.ctx.resume().catch(() => { });
+            }
+
+            setSettings({ muted, volume, ambientEnabled }) {
+                if (typeof muted === "boolean") this.muted = muted;
+                if (typeof volume === "number") this.volume = Math.max(0, Math.min(1, volume));
+                if (typeof ambientEnabled === "boolean") this.ambientEnabled = ambientEnabled;
+                if (this.masterGain && this.ctx) {
+                    this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.04);
+                }
+                if (this.ambientGain && this.ctx) {
+                    this.ambientGain.gain.setTargetAtTime(this.ambientEnabled ? 0.08 : 0, this.ctx.currentTime, 0.15);
+                }
+            }
+
+            startAmbient() {
+                if (!this.ctx || this.ambientOscA) return;
+                this.ambientGain = this.ctx.createGain();
+                this.ambientGain.gain.value = this.ambientEnabled ? 0.08 : 0;
+                this.ambientGain.connect(this.masterGain);
+                this.ambientOscA = this.ctx.createOscillator();
+                this.ambientOscB = this.ctx.createOscillator();
+                this.ambientOscA.type = "sine";
+                this.ambientOscB.type = "triangle";
+                this.ambientOscA.frequency.value = 110;
+                this.ambientOscB.frequency.value = 164.81;
+                this.ambientOscA.connect(this.ambientGain);
+                this.ambientOscB.connect(this.ambientGain);
+                this.ambientOscA.start();
+                this.ambientOscB.start();
+            }
+
+            playTone(freq, duration = 0.22, type = "sine", gainPeak = 0.22, slideTo = null) {
+                this.unlock();
+                if (!this.ctx || this.muted) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(gainPeak, now + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+                osc.connect(gain);
+                gain.connect(this.masterGain);
+                osc.start(now);
+                osc.stop(now + duration + 0.02);
+            }
+
+            playRotate() { this.playTone(390, 0.12, "triangle", 0.16, 520); }
+            playGlyphActivate() { this.playTone(587.33, 0.32, "sine", 0.22, 880); }
+            playBeamHum() { this.playTone(220, 0.25, "sawtooth", 0.05, 293.66); }
+            playPortalOpen() {
+                [440, 554.37, 659.25, 880].forEach((f, i) => setTimeout(() => this.playTone(f, 0.55, "sine", 0.18), i * 85));
+            }
+        }
+
+        class LightEngine {
+            constructor() {
+                this.segments = [];
+                this.activeApertures = new Set();
+                this.gateOpen = false;
+                this.portalReady = false;
+            }
+
+            solve(level, bounds) {
+                this.segments = [];
+                this.activeApertures.clear();
+                const nodes = level.nodes;
+                const apertures = level.apertures;
+                const obstacles = level.obstacles || [];
+                nodes.forEach((n) => { n.lit = false; });
+
+                for (const emitter of nodes.filter((n) => n.type === "emitter")) {
+                    emitter.lit = true;
+                    const dir = DIR_VECTORS[normalizeAngleIndex(emitter.angleIndex)];
+                    this.traceRay(emitter.x, emitter.y, dir.x, dir.y, nodes, apertures, obstacles, 0, 10, 920, emitter.id);
+                }
+
+                const gates = level.gates || [];
+                this.gateOpen = gates.every((g) => (g.requires || []).every((id) => this.activeApertures.has(id)));
+                const runesOk = nodes.filter((n) => n.type === "rune").every((r) => r.activated);
+                const requiredApertures = apertures.filter((a) => !a.optional);
+                const aperturesOk = requiredApertures.every((a) => this.activeApertures.has(a.id));
+
+                this.portalReady = aperturesOk && runesOk && (!level.requiresPortalBeam || this.activeApertures.has("portal"));
+                return { litCount: this.activeApertures.size, totalRequired: requiredApertures.length, completed: this.portalReady, bounds };
+            }
+
+            traceRay(startX, startY, dx, dy, nodes, apertures, obstacles, bounce, maxBounces, maxDist, sourceId) {
+                if (bounce > maxBounces) return;
+                const len = Math.hypot(dx, dy) || 1;
+                const vx = dx / len;
+                const vy = dy / len;
+                let closestT = maxDist, hitNode = null, hitAperture = null, hitObstacle = false;
+
+                for (const obs of obstacles) {
+                    if (obs.gateId && this.gateOpen) continue;
+                    const t = this.intersectSegment(startX, startY, vx, vy, obs.x1, obs.y1, obs.x2, obs.y2);
+                    if (t !== null && t > 6 && t < closestT) { closestT = t; hitObstacle = true; hitNode = null; hitAperture = null; }
+                }
+                for (const node of nodes) {
+                    if (node.id === sourceId && bounce === 0) continue;
+                    const t = this.intersectCircle(startX, startY, vx, vy, node.x, node.y, node.radius * 0.9);
+                    if (t !== null && t > 10 && t < closestT) { closestT = t; hitNode = node; hitAperture = null; hitObstacle = false; }
+                }
+                for (const ap of apertures) {
+                    const t = this.intersectCircle(startX, startY, vx, vy, ap.x, ap.y, ap.radius);
+                    if (t !== null && t > 8 && t < closestT) { closestT = t; hitAperture = ap; hitNode = null; hitObstacle = false; }
+                }
+
+                const endX = startX + vx * closestT;
+                const endY = startY + vy * closestT;
+                this.segments.push({ x1: startX, y1: startY, x2: endX, y2: endY, bounce });
+                if (hitObstacle) return;
+
+                if (hitAperture) {
+                    this.activeApertures.add(hitAperture.id);
+                    if (hitAperture.passThrough) {
+                        this.traceRay(endX + vx * 8, endY + vy * 8, vx, vy, nodes, apertures, obstacles, bounce + 1, maxBounces, maxDist - closestT, hitAperture.id);
+                    }
+                    return;
+                }
+
+                if (hitNode) {
+                    hitNode.lit = true;
+                    if (hitNode.type === "rune") {
+                        hitNode.activated = true;
+                        this.traceRay(endX + vx * 8, endY + vy * 8, vx, vy, nodes, apertures, obstacles, bounce + 1, maxBounces, maxDist - closestT, hitNode.id);
+                    } else if (hitNode.type === "mirror") {
+                        const angle = (hitNode.angleIndex * Math.PI) / 4;
+                        const ref = reflectVector(vx, vy, -Math.sin(angle), Math.cos(angle));
+                        this.traceRay(hitNode.x, hitNode.y, ref.x, ref.y, nodes, apertures, obstacles, bounce + 1, maxBounces, maxDist - closestT, hitNode.id);
+                    } else if (hitNode.type === "relay") {
+                        const dir = DIR_VECTORS[normalizeAngleIndex(hitNode.angleIndex)];
+                        this.traceRay(hitNode.x, hitNode.y, dir.x, dir.y, nodes, apertures, obstacles, bounce + 1, maxBounces, maxDist - closestT, hitNode.id);
+                    }
+                }
+            }
+
+            intersectCircle(ox, oy, dx, dy, cx, cy, r) {
+                const fx = ox - cx, fy = oy - cy;
+                const b = 2 * (fx * dx + fy * dy);
+                const c = fx * fx + fy * fy - r * r;
+                const disc = b * b - 4 * c;
+                if (disc < 0) return null;
+                const s = Math.sqrt(disc);
+                const t1 = (-b - s) / 2, t2 = (-b + s) / 2;
+                return t1 > 2 ? t1 : t2 > 2 ? t2 : null;
+            }
+
+            intersectSegment(ox, oy, dx, dy, x1, y1, x2, y2) {
+                const sx = x2 - x1, sy = y2 - y1;
+                const denom = dx * sy - dy * sx;
+                if (Math.abs(denom) < 1e-6) return null;
+                const qpx = x1 - ox, qpy = y1 - oy;
+                const t = (qpx * sy - qpy * sx) / denom;
+                const u = (qpx * dy - qpy * dx) / denom;
+                return t > 2 && u >= 0 && u <= 1 ? t : null;
+            }
+        }
+
+        const LEVELS = [
+            {
+                id: 1, name: "First Glyph", objective: "Rotate the emitter to strike the aperture.", parMoves: 2,
+                tutorial: ["Tap the golden emitter glyph to select it.", "Tap +45° (or tap the glyph again) to point the beam into the aperture."],
+                nodes: [{ id: "e1", type: "emitter", x: 180, y: 300, radius: 32, angleIndex: 1, step: 1, movable: false, activated: false }],
+                apertures: [{ id: "a1", x: 640, y: 300, radius: 36, passThrough: false }],
+                obstacles: [], gates: [],
+                hints: [{ nodeId: "e1", angleIndex: 0, text: "Point the emitter straight east (0°) into the aperture." }]
+            },
+            {
+                id: 2, name: "Mirror Passage", objective: "Angle the mirror to deflect light into the aperture.", parMoves: 3,
+                tutorial: ["The beam reaches the mirror in the center.", "Rotate the mirror so it reflects light downward into the aperture."],
+                nodes: [
+                    { id: "e1", type: "emitter", x: 160, y: 180, radius: 32, angleIndex: 0, step: 1, movable: false, activated: false },
+                    { id: "m1", type: "mirror", x: 520, y: 180, radius: 34, angleIndex: 0, step: 1, movable: true, activated: false }
+                ],
+                apertures: [{ id: "a1", x: 520, y: 450, radius: 36, passThrough: false }],
+                obstacles: [], gates: [],
+                hints: [{ nodeId: "m1", angleIndex: 1, text: "Set mirror angle to 45° (SE) to bounce light down." }]
+            },
+            {
+                id: 3, name: "Hidden Symbols", objective: "Attune the hidden rune and open the aperture.", parMoves: 4,
+                tutorial: ["Tap the ancient rune to awaken it, then align the relay."],
+                nodes: [
+                    { id: "e1", type: "emitter", x: 150, y: 300, radius: 32, angleIndex: 0, step: 1, movable: false, activated: false },
+                    { id: "r1", type: "rune", x: 370, y: 300, radius: 32, angleIndex: 0, step: 2, movable: false, activated: false },
+                    { id: "rl1", type: "relay", x: 560, y: 300, radius: 32, angleIndex: 2, step: 2, movable: false, activated: false }
+                ],
+                apertures: [{ id: "a1", x: 560, y: 140, radius: 36, passThrough: false }],
+                obstacles: [], gates: [],
+                hints: [
+                    { nodeId: "r1", angleIndex: 0, text: "Tap the rune once to attune its hidden sigil." },
+                    { nodeId: "rl1", angleIndex: 6, text: "Rotate the relay north (270°) to hit the aperture." }
+                ]
+            },
+            {
+                id: 4, name: "Light Connection", objective: "Chain two relays to reach both apertures.", parMoves: 5,
+                tutorial: ["Connect the beam across relays so every aperture glows cyan."],
+                nodes: [
+                    { id: "e1", type: "emitter", x: 140, y: 220, radius: 32, angleIndex: 0, step: 1, movable: false, activated: false },
+                    { id: "rl1", type: "relay", x: 390, y: 220, radius: 32, angleIndex: 0, step: 2, movable: false, activated: false },
+                    { id: "rl2", type: "relay", x: 390, y: 430, radius: 32, angleIndex: 6, step: 2, movable: false, activated: false }
+                ],
+                apertures: [
+                    { id: "a1", x: 660, y: 220, radius: 34, passThrough: true },
+                    { id: "a2", x: 660, y: 430, radius: 36, passThrough: false }
+                ],
+                obstacles: [], gates: [],
+                hints: [
+                    { nodeId: "rl1", angleIndex: 2, text: "Aim Relay 1 south toward Relay 2." },
+                    { nodeId: "rl2", angleIndex: 0, text: "Aim Relay 2 east into the lower aperture." }
+                ]
+            },
+            {
+                id: 5, name: "Ancient Aperture", objective: "Unlock the stone gate and light the twin apertures.", parMoves: 6,
+                tutorial: ["Lighting the first aperture retracts the barrier ahead of the second."],
+                nodes: [
+                    { id: "e1", type: "emitter", x: 140, y: 170, radius: 32, angleIndex: 0, step: 1, movable: false, activated: false },
+                    { id: "m1", type: "mirror", x: 420, y: 170, radius: 34, angleIndex: 2, step: 1, movable: true, activated: false },
+                    { id: "rl1", type: "relay", x: 420, y: 430, radius: 32, angleIndex: 6, step: 2, movable: false, activated: false }
+                ],
+                apertures: [
+                    { id: "a1", x: 690, y: 170, radius: 34, passThrough: false },
+                    { id: "a2", x: 690, y: 430, radius: 36, passThrough: false }
+                ],
+                obstacles: [{ id: "g1", gateId: "gateA", x1: 580, y1: 350, x2: 580, y2: 510 }],
+                gates: [{ id: "gateA", requires: ["a1"] }],
+                hints: [
+                    { nodeId: "m1", angleIndex: 1, text: "Reflect the beam down to Relay 1." },
+                    { nodeId: "rl1", angleIndex: 0, text: "Aim Relay 1 east through the unlocked gate." }
+                ]
+            },
+            {
+                id: 6, name: "Final Awakening", objective: "Combine runes, mirrors, and gate to awaken the portal.", parMoves: 7,
+                tutorial: ["Attune the rune, unlock the gate, and guide the beam into the portal."],
+                nodes: [
+                    { id: "e1", type: "emitter", x: 130, y: 300, radius: 32, angleIndex: 0, step: 1, movable: false, activated: false },
+                    { id: "r1", type: "rune", x: 310, y: 300, radius: 32, angleIndex: 0, step: 2, movable: false, activated: false },
+                    { id: "m1", type: "mirror", x: 520, y: 300, radius: 34, angleIndex: 0, step: 1, movable: true, activated: false },
+                    { id: "rl1", type: "relay", x: 520, y: 140, radius: 32, angleIndex: 2, step: 2, movable: false, activated: false }
+                ],
+                apertures: [
+                    { id: "a1", x: 740, y: 140, radius: 34, passThrough: false },
+                    { id: "portal", x: 740, y: 450, radius: 44, passThrough: false }
+                ],
+                obstacles: [{ id: "g1", gateId: "gateFinal", x1: 650, y1: 380, x2: 650, y2: 520 }],
+                gates: [{ id: "gateFinal", requires: ["a1"] }],
+                requiresPortalBeam: true,
+                hints: [
+                    { nodeId: "r1", angleIndex: 0, text: "Tap the rune to awaken it." },
+                    { nodeId: "m1", angleIndex: 3, text: "Angle the mirror upward toward Relay 1." },
+                    { nodeId: "rl1", angleIndex: 0, text: "Aim Relay 1 east to open the final gate." }
+                ]
+            }
+        ];
+
+        class InputController {
+            constructor(canvas, onSelect, onRotate, onDragMove, onDragEnd) {
+                this.canvas = canvas;
+                this.onSelect = onSelect;
+                this.onRotate = onRotate;
+                this.onDragMove = onDragMove;
+                this.onDragEnd = onDragEnd;
+                this.pointerId = null;
+                this.startPos = { x: 0, y: 0 };
+                this.draggingNodeId = null;
+                this.movedDistance = 0;
+                this.getState = null;
+
+                this.canvas.addEventListener("pointerdown", (e) => this.handleDown(e), { passive: false });
+                window.addEventListener("pointermove", (e) => this.handleMove(e), { passive: false });
+                window.addEventListener("pointerup", (e) => this.handleUp(e));
+                window.addEventListener("pointercancel", (e) => this.handleUp(e));
+            }
+
+            bindStateProvider(fn) { this.getState = fn; }
+
+            getWorldPos(e, bounds) {
+                const rect = this.canvas.getBoundingClientRect();
+                return {
+                    x: (e.clientX - rect.left - bounds.offsetX) / bounds.scale,
+                    y: (e.clientY - rect.top - bounds.offsetY) / bounds.scale
+                };
+            }
+
+            handleDown(e) {
+                if (this.pointerId !== null) return;
+                e.preventDefault();
+                this.pointerId = e.pointerId;
+                this.startPos = { x: e.clientX, y: e.clientY };
+                this.movedDistance = 0;
+                const state = this.getState?.();
+                if (!state?.level) return;
+                const world = this.getWorldPos(e, state.bounds);
+                const hit = state.level.nodes.find((n) => Math.hypot(n.x - world.x, n.y - world.y) <= Math.max(n.radius + 14, 44 / state.bounds.scale));
+                this.onSelect(hit ? hit.id : null);
+                if (hit?.movable) this.draggingNodeId = hit.id;
+            }
+
+            handleMove(e) {
+                if (e.pointerId !== this.pointerId) return;
+                this.movedDistance = Math.hypot(e.clientX - this.startPos.x, e.clientY - this.startPos.y);
+                if (!this.draggingNodeId || !this.getState) return;
+                e.preventDefault();
+                const state = this.getState();
+                const world = this.getWorldPos(e, state.bounds);
+                this.onDragMove(this.draggingNodeId, world.x, world.y);
+            }
+
+            handleUp(e) {
+                if (e.pointerId !== this.pointerId) return;
+                const wasDragging = Boolean(this.draggingNodeId);
+                const id = this.draggingNodeId;
+                this.pointerId = null;
+                this.draggingNodeId = null;
+                if (wasDragging) {
+                    this.onDragEnd(id);
+                } else if (this.movedDistance < 12 && this.getState) {
+                    const state = this.getState();
+                    const world = this.getWorldPos(e, state.bounds);
+                    const hit = state.level.nodes.find((n) => Math.hypot(n.x - world.x, n.y - world.y) <= Math.max(n.radius + 14, 44 / state.bounds.scale));
+                    if (hit) this.onRotate(hit.id, 1);
+                }
+            }
+        }
+
+        class UIManager {
+            constructor(game) {
+                this.game = game;
+                this.els = {
+                    mainMenu: document.getElementById("mainMenu"),
+                    levelSelect: document.getElementById("levelSelect"),
+                    howToPlayModal: document.getElementById("howToPlayModal"),
+                    settingsModal: document.getElementById("settingsModal"),
+                    pauseModal: document.getElementById("pauseModal"),
+                    completeModal: document.getElementById("completeModal"),
+                    levelGrid: document.getElementById("levelGrid"),
+                    hudTop: document.getElementById("hudTop"),
+                    hudBottom: document.getElementById("hudBottom"),
+                    hudLevelTitle: document.getElementById("hudLevelTitle"),
+                    hudObjective: document.getElementById("hudObjective"),
+                    hudProgress: document.getElementById("hudProgress"),
+                    selectedGlyphLabel: document.getElementById("selectedGlyphLabel"),
+                    tutorialBanner: document.getElementById("tutorialBanner"),
+                    tutorialText: document.getElementById("tutorialText"),
+                    starRating: document.getElementById("starRating"),
+                    completeStats: document.getElementById("completeStats"),
+                    toast: document.getElementById("toast"),
+                    toggleMute: document.getElementById("toggleMute"),
+                    volumeSlider: document.getElementById("volumeSlider"),
+                    toggleAmbient: document.getElementById("toggleAmbient")
+                };
+                this.toastTimer = null;
+                this.bindEvents();
+            }
+
+            bindEvents() {
+                document.getElementById("btnPlay").addEventListener("click", () => this.game.startLevel(this.game.highestUnlocked));
+                document.getElementById("btnLevels").addEventListener("click", () => this.showLevelSelect());
+                document.getElementById("btnBackFromLevels").addEventListener("click", () => this.showMainMenu());
+                document.getElementById("btnHowToPlay").addEventListener("click", () => this.toggleScreen(this.els.howToPlayModal, true));
+                document.getElementById("btnCloseHowToPlay").addEventListener("click", () => this.toggleScreen(this.els.howToPlayModal, false));
+                document.getElementById("btnStartTutorial").addEventListener("click", () => {
+                    this.toggleScreen(this.els.howToPlayModal, false);
+                    this.game.startLevel(0, true);
+                });
+                document.getElementById("btnSettings").addEventListener("click", () => this.toggleScreen(this.els.settingsModal, true));
+                document.getElementById("btnCloseSettings").addEventListener("click", () => this.toggleScreen(this.els.settingsModal, false));
+                this.els.toggleMute.addEventListener("change", () => this.game.updateSettings());
+                this.els.volumeSlider.addEventListener("input", () => this.game.updateSettings());
+                this.els.toggleAmbient.addEventListener("change", () => this.game.updateSettings());
+                document.getElementById("btnResetProgress").addEventListener("click", () => this.game.resetProgress());
+                document.getElementById("btnPause").addEventListener("click", () => this.game.pauseGame());
+                document.getElementById("btnResume").addEventListener("click", () => this.game.resumeGame());
+                document.getElementById("btnPauseRestart").addEventListener("click", () => {
+                    this.toggleScreen(this.els.pauseModal, false);
+                    this.game.resetLevel();
+                });
+                document.getElementById("btnPauseMenu").addEventListener("click", () => {
+                    this.toggleScreen(this.els.pauseModal, false);
+                    this.showMainMenu();
+                });
+                document.getElementById("btnRotateCCW").addEventListener("click", () => this.game.rotateSelected(-1));
+                document.getElementById("btnRotateCW").addEventListener("click", () => this.game.rotateSelected(1));
+                document.getElementById("btnHint").addEventListener("click", () => this.game.useHint());
+                document.getElementById("btnReset").addEventListener("click", () => this.game.resetLevel());
+                document.getElementById("btnSkipTutorial").addEventListener("click", () => this.hideTutorial());
+                document.getElementById("btnNextLevel").addEventListener("click", () => {
+                    this.toggleScreen(this.els.completeModal, false);
+                    this.game.nextLevel();
+                });
+                document.getElementById("btnReplayLevel").addEventListener("click", () => {
+                    this.toggleScreen(this.els.completeModal, false);
+                    this.game.resetLevel();
+                });
+                document.getElementById("btnCompleteMenu").addEventListener("click", () => {
+                    this.toggleScreen(this.els.completeModal, false);
+                    this.showMainMenu();
+                });
+            }
+
+            toggleScreen(el, show) { el.classList.toggle("active", show); }
+
+            showMainMenu() {
+                this.game.mode = "menu";
+                this.els.hudTop.classList.add("hidden");
+                this.els.hudBottom.classList.add("hidden");
+                this.hideTutorial();
+                this.toggleScreen(this.els.levelSelect, false);
+                this.toggleScreen(this.els.mainMenu, true);
+            }
+
+            showLevelSelect() {
+                this.els.levelGrid.innerHTML = "";
+                LEVELS.forEach((lvl, idx) => {
+                    const unlocked = idx <= this.game.highestUnlocked;
+                    const stars = this.game.stars[idx] || 0;
+                    const btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.className = `level-card ${unlocked ? "" : "locked"}`;
+                    btn.disabled = !unlocked;
+                    btn.innerHTML = `<span class="lvl-num">LEVEL ${lvl.id}</span><span class="lvl-name">${lvl.name}</span><span class="lvl-stars">${unlocked ? "★".repeat(stars) + "☆".repeat(3 - stars) : "LOCKED"}</span>`;
+                    btn.addEventListener("click", () => {
+                        this.toggleScreen(this.els.levelSelect, false);
+                        this.game.startLevel(idx);
+                    });
+                    this.els.levelGrid.appendChild(btn);
+                });
+                this.toggleScreen(this.els.mainMenu, false);
+                this.toggleScreen(this.els.levelSelect, true);
+            }
+
+            enterGameplayHUD(level) {
+                this.toggleScreen(this.els.mainMenu, false);
+                this.toggleScreen(this.els.levelSelect, false);
+                this.els.hudTop.classList.remove("hidden");
+                this.els.hudBottom.classList.remove("hidden");
+                this.els.hudLevelTitle.textContent = `Level ${level.id} — ${level.name}`;
+                this.els.hudObjective.textContent = level.objective;
+            }
+
+            updateHUD(litCount, totalRequired, selectedNode) {
+                this.els.hudProgress.textContent = `${litCount} / ${totalRequired}`;
+                this.els.selectedGlyphLabel.textContent = selectedNode
+                    ? `${selectedNode.type.toUpperCase()} (${(selectedNode.angleIndex * 45) % 360}°)`
+                    : "Tap a glyph";
+            }
+
+            setTutorialText(text) {
+                if (!text) return this.hideTutorial();
+                this.els.tutorialBanner.classList.remove("hidden");
+                this.els.tutorialText.textContent = text;
+            }
+
+            hideTutorial() { this.els.tutorialBanner.classList.add("hidden"); }
+
+            showCompletion(stars, moves, seconds, hasNext) {
+                this.els.starRating.textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+                this.els.completeStats.textContent = `Moves: ${moves} • Time: ${seconds}s`;
+                document.getElementById("btnNextLevel").classList.toggle("hidden", !hasNext);
+                this.toggleScreen(this.els.completeModal, true);
+            }
+
+            showToast(message) {
+                this.els.toast.textContent = message;
+                this.els.toast.classList.remove("hidden");
+                clearTimeout(this.toastTimer);
+                this.toastTimer = setTimeout(() => this.els.toast.classList.add("hidden"), 2400);
+            }
+
+            syncSettingsUI(settings) {
+                this.els.toggleMute.checked = settings.muted;
+                this.els.volumeSlider.value = Math.round(settings.volume * 100);
+                this.els.toggleAmbient.checked = settings.ambientEnabled;
+            }
+        }
+
+        class GlyphApertureGame {
+            constructor() {
+                this.canvas = document.getElementById("gameCanvas");
+                this.ctx = this.canvas.getContext("2d");
+                this.audio = new AudioEngine();
+                this.engine = new LightEngine();
+                this.ui = new UIManager(this);
+
+                this.mode = "menu";
+                this.levelIndex = 0;
+                this.level = null;
+                this.selectedNodeId = null;
+                this.hintIndex = 0;
+                this.hintedNodeId = null;
+                this.moves = 0;
+                this.startTime = 0;
+                this.tutorialMode = false;
+                this.completionTriggered = false;
+                this.highestUnlocked = 0;
+                this.stars = {};
+                this.settings = { muted: false, volume: 0.7, ambientEnabled: true };
+
+                this.particles = Array.from({ length: 42 }, () => ({
+                    x: Math.random(), y: Math.random(), r: 0.8 + Math.random() * 2.2,
+                    speed: 0.00012 + Math.random() * 0.00025, alpha: 0.2 + Math.random() * 0.6
+                }));
+
+                this.bounds = { scale: 1, offsetX: 0, offsetY: 0 };
+                this.rafId = null;
+                this.lastFrame = 0;
+
+                this.loadSave();
+                this.ui.syncSettingsUI(this.settings);
+                this.audio.setSettings(this.settings);
+
+                this.controls = new InputController(
+                    this.canvas,
+                    (id) => this.selectNode(id),
+                    (id, dir) => this.rotateNode(id, dir),
+                    (id, x, y) => this.dragNode(id, x, y),
+                    () => this.endDrag()
+                );
+                this.controls.bindStateProvider(() => ({ level: this.level, bounds: this.bounds }));
+
+                this.resize();
+                window.addEventListener("resize", () => this.resize());
+                window.addEventListener("orientationchange", () => setTimeout(() => this.resize(), 120));
+                document.addEventListener("visibilitychange", () => this.handleVisibility());
+                this.loop(0);
+            }
+
+            loadSave() {
+                try {
+                    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+                    if (!data) return;
+                    this.highestUnlocked = Math.min(LEVELS.length - 1, Number(data.highestUnlocked) || 0);
+                    this.stars = data.stars || {};
+                    if (data.settings) this.settings = { ...this.settings, ...data.settings };
+                } catch (_) { }
+            }
+
+            saveProgress() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                        highestUnlocked: this.highestUnlocked, stars: this.stars, settings: this.settings
+                    }));
+                } catch (_) { }
+            }
+
+            updateSettings() {
+                this.settings.muted = this.ui.els.toggleMute.checked;
+                this.settings.volume = Number(this.ui.els.volumeSlider.value) / 100;
+                this.settings.ambientEnabled = this.ui.els.toggleAmbient.checked;
+                this.audio.setSettings(this.settings);
+                this.saveProgress();
+            }
+
+            resetProgress() {
+                this.highestUnlocked = 0;
+                this.stars = {};
+                localStorage.removeItem(STORAGE_KEY);
+                this.ui.showToast("Saved progress cleared.");
+                this.ui.showLevelSelect();
+            }
+
+            resize() {
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const width = window.innerWidth, height = window.innerHeight;
+                this.canvas.width = Math.floor(width * dpr);
+                this.canvas.height = Math.floor(height * dpr);
+                this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                const worldW = 880, worldH = 600, padTop = 78, padBottom = 86;
+                const availW = Math.max(240, width - 24), availH = Math.max(220, height - padTop - padBottom);
+                const scale = Math.min(availW / worldW, availH / worldH);
+                this.bounds = { scale, offsetX: (width - worldW * scale) / 2, offsetY: padTop + (availH - worldH * scale) / 2 };
+            }
+
+            startLevel(index, withTutorial = false) {
+                this.audio.unlock();
+                this.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
+                this.level = JSON.parse(JSON.stringify(LEVELS[this.levelIndex]));
+                this.selectedNodeId = this.level.nodes[0]?.id || null;
+                this.hintIndex = 0;
+                this.hintedNodeId = null;
+                this.moves = 0;
+                this.startTime = performance.now();
+                this.completionTriggered = false;
+                this.tutorialMode = withTutorial || (this.levelIndex === 0 && !this.stars[0]);
+                this.mode = "playing";
+
+                this.ui.enterGameplayHUD(this.level);
+                if (this.tutorialMode && this.level.tutorial?.length) this.ui.setTutorialText(this.level.tutorial[0]);
+                else this.ui.hideTutorial();
+                this.evaluatePuzzle();
+            }
+
+            resetLevel() { this.startLevel(this.levelIndex, this.tutorialMode); this.ui.showToast("Puzzle reset."); }
+            pauseGame() { if (this.mode === "playing") { this.mode = "paused"; this.ui.toggleScreen(this.ui.els.pauseModal, true); } }
+            resumeGame() { if (this.mode === "paused") { this.mode = "playing"; this.ui.toggleScreen(this.ui.els.pauseModal, false); } }
+            nextLevel() { this.levelIndex + 1 < LEVELS.length ? this.startLevel(this.levelIndex + 1) : this.ui.showMainMenu(); }
+
+            selectNode(id) {
+                this.selectedNodeId = id;
+                if (id && this.tutorialMode && this.level.tutorial?.[1]) this.ui.setTutorialText(this.level.tutorial[1]);
+                this.evaluatePuzzle();
+            }
+
+            rotateSelected(dir) {
+                if (!this.selectedNodeId) return this.ui.showToast("Select a glyph first.");
+                this.rotateNode(this.selectedNodeId, dir);
+            }
+
+            rotateNode(id, dir) {
+                if (this.mode !== "playing" || !this.level) return;
+                const node = this.level.nodes.find((n) => n.id === id);
+                if (!node) return;
+                this.audio.unlock();
+                if (node.type === "rune" && !node.activated) {
+                    node.activated = true;
+                    this.audio.playGlyphActivate();
+                } else {
+                    node.angleIndex = normalizeAngleIndex(node.angleIndex + dir * (node.step || 1));
+                    this.audio.playRotate();
+                }
+                this.moves += 1;
+                this.hintedNodeId = null;
+                this.evaluatePuzzle();
+            }
+
+            dragNode(id, x, y) {
+                if (this.mode !== "playing" || !this.level) return;
+                const node = this.level.nodes.find((n) => n.id === id);
+                if (!node?.movable) return;
+                node.x = Math.max(90, Math.min(790, x));
+                node.y = Math.max(90, Math.min(520, y));
+                this.evaluatePuzzle();
+            }
+
+            endDrag() { this.moves += 1; this.audio.playBeamHum(); this.evaluatePuzzle(); }
+
+            useHint() {
+                const hint = this.level?.hints?.[this.hintIndex % this.level.hints.length];
+                if (!hint) return;
+                this.hintIndex += 1;
+                this.selectedNodeId = hint.nodeId;
+                this.hintedNodeId = hint.nodeId;
+                this.ui.showToast(hint.text);
+            }
+
+            evaluatePuzzle() {
+                if (!this.level) return;
+                const result = this.engine.solve(this.level, this.bounds);
+                const selected = this.level.nodes.find((n) => n.id === this.selectedNodeId) || null;
+                this.ui.updateHUD(result.litCount, result.totalRequired, selected);
+
+                if (result.completed && !this.completionTriggered && this.mode === "playing") {
+                    this.completionTriggered = true;
+                    this.mode = "completed";
+                    this.ui.hideTutorial();
+                    this.audio.playPortalOpen();
+                    const elapsedSec = Math.max(1, Math.round((performance.now() - this.startTime) / 1000));
+                    const par = this.level.parMoves || 6;
+                    const earnedStars = this.moves <= par ? 3 : this.moves <= par + 4 ? 2 : 1;
+                    this.stars[this.levelIndex] = Math.max(this.stars[this.levelIndex] || 0, earnedStars);
+                    if (this.levelIndex + 1 > this.highestUnlocked) this.highestUnlocked = Math.min(LEVELS.length - 1, this.levelIndex + 1);
+                    this.saveProgress();
+                    setTimeout(() => this.ui.showCompletion(earnedStars, this.moves, elapsedSec, this.levelIndex + 1 < LEVELS.length), 650);
+                }
+            }
+
+            handleVisibility() {
+                if (document.hidden && this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = null; }
+                else if (!document.hidden && !this.rafId) { this.lastFrame = performance.now(); this.loop(this.lastFrame); }
+            }
+
+            loop(now) {
+                const dt = Math.min(50, now - this.lastFrame || 16);
+                this.lastFrame = now;
+                this.render(now, dt);
+                this.rafId = requestAnimationFrame((t) => this.loop(t));
+            }
+
+            render(now, dt) {
+                const w = window.innerWidth, h = window.innerHeight, ctx = this.ctx;
+                const bg = ctx.createRadialGradient(w * 0.5, h * 0.45, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+                bg.addColorStop(0, "#15223d"); bg.addColorStop(0.55, "#0b1120"); bg.addColorStop(1, "#050811");
+                ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+
+                for (const p of this.particles) {
+                    p.y -= p.speed * dt;
+                    if (p.y < 0) { p.y = 1; p.x = Math.random(); }
+                    ctx.fillStyle = `rgba(245, 196, 81, ${p.alpha})`;
+                    ctx.beginPath(); ctx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2); ctx.fill();
+                }
+
+                if (!this.level || this.mode === "menu") return;
+                const { scale, offsetX, offsetY } = this.bounds;
+
+                for (const obs of this.level.obstacles || []) {
+                    const open = obs.gateId && this.engine.gateOpen;
+                    ctx.save();
+                    ctx.strokeStyle = open ? "rgba(78, 242, 229, 0.25)" : "#e2586c";
+                    ctx.lineWidth = open ? 2 : 7;
+                    ctx.setLineDash(open ? [8, 8] : []);
+                    ctx.beginPath();
+                    ctx.moveTo(offsetX + obs.x1 * scale, offsetY + obs.y1 * scale);
+                    ctx.lineTo(offsetX + obs.x2 * scale, offsetY + obs.y2 * scale);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                ctx.save();
+                ctx.lineCap = "round";
+                for (const seg of this.engine.segments) {
+                    const x1 = offsetX + seg.x1 * scale, y1 = offsetY + seg.y1 * scale;
+                    const x2 = offsetX + seg.x2 * scale, y2 = offsetY + seg.y2 * scale;
+                    const isCyan = seg.bounce > 0;
+                    ctx.strokeStyle = isCyan ? "rgba(78, 242, 229, 0.26)" : "rgba(245, 196, 81, 0.28)";
+                    ctx.lineWidth = 11;
+                    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+                    ctx.strokeStyle = isCyan ? "#4ef2e5" : "#ffe08a";
+                    ctx.lineWidth = 3.2;
+                    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+                }
+                ctx.restore();
+
+                for (const ap of this.level.apertures) {
+                    const cx = offsetX + ap.x * scale, cy = offsetY + ap.y * scale, r = ap.radius * scale;
+                    const active = this.engine.activeApertures.has(ap.id);
+                    const pulse = 1 + 0.08 * Math.sin(now * 0.006);
+                    ctx.save();
+                    ctx.strokeStyle = active ? "#4ef2e5" : "#f5c451";
+                    ctx.fillStyle = active ? "rgba(78, 242, 229, 0.24)" : "rgba(15, 23, 42, 0.85)";
+                    ctx.lineWidth = ap.id === "portal" ? 4 : 3;
+                    ctx.beginPath(); ctx.arc(cx, cy, r * pulse, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                    ctx.beginPath(); ctx.arc(cx, cy, r * 0.45, 0, Math.PI * 2); ctx.stroke();
+                    ctx.restore();
+                }
+
+                for (const node of this.level.nodes) {
+                    drawGlyphNode(ctx, node, this.bounds, node.id === this.selectedNodeId, node.id === this.hintedNodeId, now);
+                }
+            }
+        }
+
+        window.addEventListener("DOMContentLoaded", () => {
+            window.glyphApertureGame = new GlyphApertureGame();
+        });
+    </script>
+</body>
+
+</html>
